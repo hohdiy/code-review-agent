@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+data/db/*.db
+data/db/*.db-*
+logs/
+output/
+.venv/
+*.egg-info/
+dist/
+build/
+.env

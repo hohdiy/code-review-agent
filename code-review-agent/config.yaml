@@ -1,0 +1,111 @@
+pr_url: ""
+
+output:
+  report_path: ""               # empty = auto-generate under output/
+  db_path: "./data/db/review.db"
+  mode: "markdown"
+
+prompts:
+  dir: "./configs/prompts"
+
+logs:
+  traces_dir: "./logs/traces"
+
+budget:
+  total_rmb: 10.0
+  fallback_threshold: 0.5  # 剩余预算低于 total * 此值时切换到 fallback 模型（默认 10%）
+
+models:
+  config: "./configs/models.yaml"
+
+github:
+  token: ""      # prefer env: GITHUB_TOKEN
+
+gitlab:
+  token: ""      # prefer env: GITLAB_TOKEN
+  base_url: "https://gitlab.com"
+
+tools:
+  disabled: []
+
+security:
+  external_scanner: null
+  fail_on_secrets: false
+
+review:
+  max_comments_per_file: 10
+  skip_files: ["*.lock", "*.sum", "vendor/**", "node_modules/**", "*.pb.go", "*.gen.ts", "*.svg", "*.min.js"]
+  max_lines: 1000
+  max_files: 30
+  hunk_context_lines: 5
+  # patch 上下文增强（v2 对齐）：从 base 文件为每个 hunk 前/后补充的上下文行数
+  patch_extra_lines_before: 8       # 每个 hunk 前补充的上下文行数（取自 base 文件）
+  patch_extra_lines_after: 4        # 每个 hunk 后补充的上下文行数
+  dynamic_context_max_lines: 12     # 向上查找 enclosing 函数/类头部的最大行数
+  # 函数级上下文增强（第二步）：把改动所在的完整 enclosing 函数体喂给 LLM，
+  # 解决"只看 diff 片段"导致的深层 bug 漏报与凭空臆想的误报。
+  enclosing_function_enabled: true  # 是否附带改动所在函数的完整函数体
+  max_enclosing_func_lines: 120     # 单个函数体超过此行数则退回普通 hunk 窗口（控制 token）
+  require_score: false
+  require_tests: false
+  require_security_review: true
+  reflect_score_threshold: 5        # 保留 reflection 分数 >= 此值的评论（4→5：提高复核门槛，压低误报）
+  reflect_enabled: true
+  # 多文件 token 打包 + 两遍采样（v2 对齐）
+  max_chunk_tokens: 16000        # 单个 chunk 的最大 token 数（24000→16000：防止大 PR 输出截断）
+  max_calls: 9                   # 最多多少个 chunk（6→9：配合 chunk 缩小后调用次数上限同步扩大）
+  generation_passes: 2           # 生成采样遍数（取并集去重）
+  pass_temperatures: [-1.0, 0.7] # 每遍温度；-1 表示用模型 profile 默认温度
+  dedup_similarity: 0.72         # 跨遍去重的相似度阈值
+  output_token_ratio: 0.05       # 发起前成本预估：输出 token 估为 输入 × 此比例（按非 cache 单价算上界）
+  max_findings_per_chunk: 8      # 单个 chunk 每遍生成的最大候选数（回退到 8：多召回，幻觉/噪声交给确定性过滤拦截）
+  max_comments_per_pr: 12        # 整个 PR 最终保留的评论总量上限（8→12：救回大 PR 的 Recall）
+  # llm_review 的统一队列并发：所有 (chunk, pass) LLM 调用拍平进一个池，
+  # 发起前按预算做一次性预估闸门，池内不再逐次判断预算。
+  llm_concurrency_enabled: true  # false = 强制串行（1 并发）
+  llm_concurrency_threshold: 0.5 # 预算使用率阈值（0-1）
+  llm_concurrency_high: 2        # 使用率低于阈值时的并发数
+  llm_concurrency_low: 1         # 使用率不低于阈值时的并发数
+  # 可恢复错误（429 / 5xx / 网络超时）的最大重试次数，每次退避 2^n 秒
+  # 致命错误（401 / 403）不重试，直接中断整个 run
+  llm_max_retries: 2
+  # 跨文件 AST 上下文：解析 Python diff 新增行的 import，拉取被引用文件，
+  # 提取函数/类定义片段追加到 slim_context，扩大 Recall。
+  cross_file_context_enabled: true
+  cross_file_max_imports: 5   # 每个文件最多追踪几个 import（避免 API 超量）
+  cross_file_max_lines: 30    # 每个符号定义最多保留多少行（控制 token 膨胀）
+
+routing:
+  high_risk_patterns:
+    - "auth/**"
+    - "security/**"
+    - "**/login*"
+    - "**/password*"
+    - "**/crypto*"
+    - "**/secret*"
+  high_risk_keywords:
+    # Python
+    - "execute("
+    - "eval("
+    - "subprocess"
+    - "os.system"
+    - "exec("
+    - "cursor.execute"
+    - "pickle.load"
+    - "yaml.load("
+    # Go
+    - "exec.Command"
+    - "unsafe.Pointer"
+    # Java
+    - "Runtime.getRuntime"
+    - "ObjectInputStream"
+    - "Statement.execute"
+    # TypeScript / JavaScript
+    - "child_process"
+    - "dangerouslySetInnerHTML"
+    - "innerHTML ="
+    # Ruby
+    - "Marshal.load"
+    - "instance_eval"
+    - "class_eval"
+    - ".send(params"

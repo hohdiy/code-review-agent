@@ -1,0 +1,45 @@
+primary: primary
+fallback: fallback
+reflect: reflect
+
+profiles:
+  primary:
+    provider: deepseek
+    model: deepseek-v4-pro
+    base_url: "https://api.deepseek.com"
+    api_key: ""        # env: DEEPSEEK_API_KEY
+    temperature: 0.1
+    reasoning_effort: "medium"
+    max_tokens: 16384
+    prices:
+      prompt_per_1k: 0.0029
+      completion_per_1k: 0.0058
+      cache_read_per_1k: 0.000024
+      cache_write_per_1k: 0.0058
+
+  # 复核/打分阶段专用：判断任务，用便宜的 flash 即可，不必跟随生成档位
+  reflect:
+    provider: deepseek
+    model: deepseek-v4-flash
+    base_url: "https://api.deepseek.com"
+    api_key: ""        # env: DEEPSEEK_API_KEY
+    temperature: 0.1
+    reasoning_effort: "medium"
+    prices:
+      prompt_per_1k: 0.00098
+      completion_per_1k: 0.00195
+      cache_read_per_1k: 0.000024
+      cache_write_per_1k: 0.00195
+
+  fallback:
+    provider: deepseek
+    model:  deepseek-v4-flash
+    base_url: "https://api.deepseek.com"
+    api_key: ""        # env: DEEPSEEK_API_KEY
+    reasoning_effort: "medium"
+    temperature: 0.1
+    prices:
+      prompt_per_1k: 0.00098
+      completion_per_1k: 0.00195
+      cache_read_per_1k: 0.000024
+      cache_write_per_1k: 0.00195
